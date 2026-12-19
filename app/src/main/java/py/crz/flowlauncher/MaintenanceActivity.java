@@ -271,7 +271,8 @@ public class MaintenanceActivity extends BaseActivity {
                 final String[] labels = new String[list.size()];
                 final boolean[] checked = new boolean[list.size()];
                 for (int i = 0; i < list.size(); i++) {
-                    labels[i] = list.get(i).label + (list.get(i).system ? "  (sistema)" : "");
+                    labels[i] = list.get(i).label + (list.get(i).system ? "  (sistema)" : "")
+                            + (Hibernator.isStopped(this, list.get(i).pkg) ? "  💤" : "");
                     checked[i] = current.contains(list.get(i).pkg);
                 }
                 new AlertDialog.Builder(this)

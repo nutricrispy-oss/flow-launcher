@@ -61,8 +61,24 @@ final class Hibernator {
         return true;
     }
 
+    /** ¿Android la tiene detenida (dormida)? */
+    static boolean isStopped(Context c, String pkg) {
+        try {
+            android.content.pm.ApplicationInfo ai = c.getPackageManager().getApplicationInfo(pkg, 0);
+            return (ai.flags & android.content.pm.ApplicationInfo.FLAG_STOPPED) != 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static void next() {
         current = queue.poll();
+        while (current != null && isStopped(app, current)) {
+            // Ya está dormida: no hace falta abrir su información
+            already++;
+            results.add(new String[]{current, ALREADY, "ya estaba dormida"});
+            current = queue.poll();
+        }
         if (current == null) {
             finish();
             return;
@@ -102,9 +118,21 @@ final class Hibernator {
         if (!active || current == null || step == 2) return;
         long now = SystemClock.elapsedRealtime();
         if (now - stepStart > STEP_TIMEOUT) {
-            failed++;
-            results.add(new String[]{current, FAIL, step == 0
-                    ? "no apareció el botón «Forzar detención»" : "no apareció el botón para confirmar"});
+            if (isStopped(app, current)) {
+                done++;
+                results.add(new String[]{current, OK, "invernada"});
+            } else {
+                failed++;
+                results.add(new String[]{current, FAIL, step == 0
+                        ? "no apareció el botón «Forzar detención»" : "no apareció el botón para confirmar"});
+            }
+            advance(s);
+            return;
+        }
+        // Después de tocar «Forzar detención»: si Android ya la detuvo, se da por invernada
+        if (step == 1 && now - stepStart > 1200 && isStopped(app, current)) {
+            done++;
+            results.add(new String[]{current, OK, "invernada"});
             advance(s);
             return;
         }
@@ -121,7 +149,7 @@ final class Hibernator {
             AccessibilityNodeInfo target = clickable(n);
             if (target == null || !target.isEnabled() || !n.isEnabled()) {
                 // El botón está gris: la app ya estaba detenida
-                if (now - stepStart > 2500) {
+                if (now - stepStart > 2500 || isStopped(app, current)) {
                     already++;
                     results.add(new String[]{current, ALREADY, "ya estaba detenida"});
                     advance(s);
