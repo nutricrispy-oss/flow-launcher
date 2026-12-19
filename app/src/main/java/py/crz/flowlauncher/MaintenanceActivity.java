@@ -103,6 +103,19 @@ public class MaintenanceActivity extends BaseActivity {
         });
         row("Reiniciar Flow Launcher", "Cierra y vuelve a abrir el launcher", this::restartLauncher);
 
+        section("Invernar apps");
+        int nHib = prefs.hibernateList().size();
+        row("Apps para invernar (" + nHib + ")", nHib == 0 ? "Elegí qué apps querés dormir (por ejemplo, Flow)"
+                : "Tocá para cambiar la lista", this::chooseHibernate);
+        row("Invernar ahora", "Fuerza la detención de las apps elegidas. Quedan dormidas hasta que las abras",
+                this::hibernateNow);
+        row("Invernar al encender", prefs.hibernateOnBoot()
+                ? "Sí: 25 segundos después de prender la Flow Box" : "No", () -> {
+            prefs.setHibernateOnBoot(!prefs.hibernateOnBoot());
+            render(focusedRow());
+        });
+
+        section("Diagnóstico");
         row("Probar botones del control", "Muestra el código de cada botón que presiones",
                 this::keyTester);
 
@@ -232,6 +245,66 @@ public class MaintenanceActivity extends BaseActivity {
                         .show();
             });
         });
+    }
+
+    // ------------------------------------------------------------------ Invernar
+
+    /** Apps que nunca se ofrecen (dormirlas puede dejar el equipo sin funcionar bien). */
+    private static boolean essential(String pkg) {
+        return pkg.equals("android") || pkg.startsWith("com.android.systemui")
+                || pkg.contains("inputmethod") || pkg.contains("tvsettings") || pkg.equals("com.android.settings")
+                || pkg.equals("com.android.tv.settings") || pkg.contains("packageinstaller")
+                || pkg.contains("permissioncontroller") || pkg.contains(".gms") || pkg.equals("com.android.vending");
+    }
+
+    private void chooseHibernate() {
+        executor.execute(() -> {
+            final List<AppItem> list = new java.util.ArrayList<>();
+            for (AppItem a : AppRepository.load(getApplicationContext(), false)) {
+                if (!essential(a.pkg)) list.add(a);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                final java.util.Set<String> current = prefs.hibernateList();
+                final String[] labels = new String[list.size()];
+                final boolean[] checked = new boolean[list.size()];
+                for (int i = 0; i < list.size(); i++) {
+                    labels[i] = list.get(i).label + (list.get(i).system ? "  (sistema)" : "");
+                    checked[i] = current.contains(list.get(i).pkg);
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("Apps para invernar")
+                        .setMultiChoiceItems(labels, checked, (d, w, c) -> checked[w] = c)
+                        .setPositiveButton("Guardar", (d, w) -> {
+                            java.util.Set<String> out = new java.util.HashSet<>();
+                            for (int i = 0; i < list.size(); i++) if (checked[i]) out.add(list.get(i).pkg);
+                            prefs.setHibernateList(out);
+                            render(focusedRow());
+                        })
+                        .setNegativeButton("Cancelar", null)
+                        .show();
+            });
+        });
+    }
+
+    private void hibernateNow() {
+        java.util.Set<String> list = prefs.hibernateList();
+        if (list.isEmpty()) {
+            Ui.toast(this, "Primero elegí las apps en «Apps para invernar»");
+            return;
+        }
+        if (!HomeGuardService.isEnabled(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Falta activar el guardián")
+                    .setMessage("Para invernar apps hay que activar «Flow Launcher - Volver al inicio» "
+                            + "en Accesibilidad.")
+                    .setPositiveButton("Abrir Accesibilidad",
+                            (d, w) -> HomeGuardService.openAccessibilitySettings(this))
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+            return;
+        }
+        Hibernator.start(this, list);
     }
 
     /** Muestra qué envía cada botón del control (para diagnosticar el botón Salir, etc.). */

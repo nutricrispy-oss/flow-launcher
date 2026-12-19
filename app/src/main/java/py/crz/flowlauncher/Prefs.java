@@ -127,6 +127,12 @@ final class Prefs {
     int focusEffect() { return sp.getInt("focus_effect", 1); }
     void setFocusEffect(int v) { sp.edit().putInt("focus_effect", v).apply(); }
 
+    /** Apps a invernar (forzar detención automática) */
+    Set<String> hibernateList() { return new HashSet<>(list("hibernate")); }
+    void setHibernateList(Collection<String> v) { putList("hibernate", v); }
+    boolean hibernateOnBoot() { return sp.getBoolean("hibernate_boot", false); }
+    void setHibernateOnBoot(boolean v) { sp.edit().putBoolean("hibernate_boot", v).apply(); }
+
     boolean favInit() { return sp.getBoolean("fav_init", false); }
     void setFavInit(boolean v) { sp.edit().putBoolean("fav_init", v).apply(); }
 
@@ -189,6 +195,8 @@ final class Prefs {
         o.put("weather", showWeather());
         o.put("recents_on", showRecents());
         o.put("cw_on", showContinue());
+        o.put("hibernate", new JSONArray(hibernateList()));
+        o.put("hibernate_boot", hibernateOnBoot());
         o.put("focus_effect", focusEffect());
         o.put("lock_double_back", lockDoubleBack());
         o.put("cw_file", cwFile());
@@ -221,6 +229,8 @@ final class Prefs {
         e.putBoolean("weather", o.optBoolean("weather", true));
         e.putBoolean("recents_on", o.optBoolean("recents_on", true));
         e.putBoolean("cw_on", o.optBoolean("cw_on", true));
+        e.putString("hibernate", arr(o, "hibernate"));
+        e.putBoolean("hibernate_boot", o.optBoolean("hibernate_boot", false));
         e.putInt("focus_effect", o.optInt("focus_effect", 1));
         e.putBoolean("lock_double_back", o.optBoolean("lock_double_back", true));
         e.putString("cw_file", o.optString("cw_file", ContinueWatching.FILE));

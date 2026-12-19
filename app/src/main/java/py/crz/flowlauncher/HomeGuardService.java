@@ -27,10 +27,34 @@ public class HomeGuardService extends AccessibilityService {
     private long lastBounce;
     private long lastScan;
 
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Mientras se inverna, revisa la pantalla cada medio segundo. */
+    private final Runnable hibernateTick = new Runnable() {
+        @Override
+        public void run() {
+            Hibernator.tick(HomeGuardService.this);
+            handler.postDelayed(this, 500);
+        }
+    };
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         scanHomes();
+        handler.post(hibernateTick);
+        // Invernar al encender (el servicio arranca con el equipo)
+        Prefs p = new Prefs(this);
+        if (p.hibernateOnBoot() && !p.hibernateList().isEmpty()
+                && SystemClock.elapsedRealtime() < 6 * 60 * 1000) {
+            handler.postDelayed(() -> Hibernator.start(this, new Prefs(this).hibernateList()), 25000);
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        handler.removeCallbacks(hibernateTick);
+        super.onDestroy();
     }
 
     /** Busca los launchers instalados (todos menos este). */
@@ -56,6 +80,7 @@ public class HomeGuardService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        if (Hibernator.isActive()) return;
         if (!new Prefs(this).guard()) return;
         CharSequence pkgCs = event.getPackageName();
         CharSequence clsCs = event.getClassName();

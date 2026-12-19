@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="guard_description">Vuelve a abrir Flow Launcher cada vez que el equipo muestra su pantalla de inicio de fábrica (por ejemplo, al presionar Inicio o Salir). No lee el contenido de la pantalla ni lo que escribís.</string>
+    <string name="guard_description">Vuelve a abrir Flow Launcher cada vez que el equipo muestra su pantalla de inicio de fábrica (por ejemplo, al presionar Inicio o Salir). También permite «Invernar apps»: toca automáticamente «Forzar detención» en las apps que elijas. No guarda ni envía nada de lo que aparece en pantalla.</string>
 </resources>
