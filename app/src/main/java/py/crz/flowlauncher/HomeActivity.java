@@ -309,6 +309,12 @@ public class HomeActivity extends Activity {
         if (needsReload || apps.isEmpty()) reload();
         else render();
         maybeShowHomeHint();
+        if (Hibernator.pendingReport) {
+            Hibernator.pendingReport = false;
+            handler.postDelayed(() -> {
+                if (!isFinishing()) Hibernator.showReport(this);
+            }, 800);
+        }
         updateWeather(weatherDirty);
         weatherDirty = false;
         syncContinue();

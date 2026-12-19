@@ -35,6 +35,12 @@ final class Hibernator {
     private static long stepStart;
     private static int done, already, failed;
     private static Context app;
+    /** Resultado de cada app: [paquete, estado, detalle] */
+    private static final java.util.List<String[]> results = new java.util.ArrayList<>();
+    /** Se pone en true al terminar, para que el inicio muestre el informe. */
+    static volatile boolean pendingReport;
+
+    static final String OK = "ok", ALREADY = "dormida", FAIL = "error";
 
     static boolean isActive() {
         return active;
@@ -48,6 +54,7 @@ final class Hibernator {
         for (String p : pkgs) if (!p.equals(app.getPackageName())) queue.add(p);
         if (queue.isEmpty()) return true;
         done = already = failed = 0;
+        results.clear();
         active = true;
         Ui.toast(app, "Invernando " + queue.size() + " app(s)… no toques el control");
         next();
@@ -69,12 +76,15 @@ final class Hibernator {
             app.startActivity(i);
         } catch (Exception e) {
             failed++;
+            results.add(new String[]{current, FAIL, "no se pudo abrir su información"});
             handler.postDelayed(Hibernator::next, 300);
         }
     }
 
     private static void finish() {
         active = false;
+        saveReport();
+        pendingReport = true;
         try {
             Intent h = new Intent(app, HomeActivity.class);
             h.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -93,6 +103,8 @@ final class Hibernator {
         long now = SystemClock.elapsedRealtime();
         if (now - stepStart > STEP_TIMEOUT) {
             failed++;
+            results.add(new String[]{current, FAIL, step == 0
+                    ? "no apareció el botón «Forzar detención»" : "no apareció el botón para confirmar"});
             advance(s);
             return;
         }
@@ -111,6 +123,7 @@ final class Hibernator {
                 // El botón está gris: la app ya estaba detenida
                 if (now - stepStart > 2500) {
                     already++;
+                    results.add(new String[]{current, ALREADY, "ya estaba detenida"});
                     advance(s);
                 }
                 return;
@@ -125,8 +138,68 @@ final class Hibernator {
             AccessibilityNodeInfo target = clickable(n);
             if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 done++;
+                results.add(new String[]{current, OK, "invernada"});
                 advance(s);
             }
+        }
+    }
+
+    private static void saveReport() {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (String[] r : results) {
+                a.put(new org.json.JSONObject().put("pkg", r[0]).put("st", r[1]).put("msg", r[2]));
+            }
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("time", System.currentTimeMillis());
+            o.put("items", a);
+            app.getSharedPreferences("flow_launcher", Context.MODE_PRIVATE).edit()
+                    .putString("hib_report", o.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Muestra el informe del último invernado, con el nombre de cada app. */
+    static void showReport(android.app.Activity a) {
+        String js = a.getSharedPreferences("flow_launcher", Context.MODE_PRIVATE).getString("hib_report", null);
+        if (js == null) {
+            Ui.toast(a, "Todavía no invernaste ninguna app");
+            return;
+        }
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(js);
+            org.json.JSONArray items = o.getJSONArray("items");
+            android.content.pm.PackageManager pm = a.getPackageManager();
+            StringBuilder sb = new StringBuilder();
+            final java.util.List<String> failedPkgs = new java.util.ArrayList<>();
+            for (int i = 0; i < items.length(); i++) {
+                org.json.JSONObject it = items.getJSONObject(i);
+                String pkg = it.getString("pkg"), st = it.getString("st");
+                String label = pkg;
+                try {
+                    label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+                } catch (Exception ignored) {
+                }
+                String mark = OK.equals(st) ? "✅" : ALREADY.equals(st) ? "💤" : "❌";
+                sb.append(mark).append("  ").append(label).append(" — ").append(it.getString("msg")).append("\n");
+                if (FAIL.equals(st)) failedPkgs.add(pkg);
+            }
+            String when = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault())
+                    .format(new java.util.Date(o.getLong("time")));
+            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a)
+                    .setTitle("Resultado de invernar (" + when + ")")
+                    .setMessage(sb.toString().trim())
+                    .setPositiveButton("Cerrar", null);
+            if (!failedPkgs.isEmpty()) {
+                b.setNeutralButton("Reintentar las que fallaron", (d, w) -> {
+                    if (!start(a, failedPkgs)) Ui.toast(a, "Activá el guardián en Accesibilidad");
+                });
+                b.setNegativeButton("Ver su información", (d, w) ->
+                        AppRepository.openAppInfo(a, failedPkgs.get(0)));
+            }
+            b.show();
+        } catch (Exception e) {
+            Ui.toast(a, "No se pudo leer el resultado");
         }
     }
 

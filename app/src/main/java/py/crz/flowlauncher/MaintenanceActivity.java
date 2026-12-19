@@ -109,6 +109,8 @@ public class MaintenanceActivity extends BaseActivity {
                 : "Tocá para cambiar la lista", this::chooseHibernate);
         row("Invernar ahora", "Fuerza la detención de las apps elegidas. Quedan dormidas hasta que las abras",
                 this::hibernateNow);
+        row("Ver el último resultado", "Qué apps se invernaron y cuáles no (con el nombre)",
+                () -> Hibernator.showReport(this));
         row("Invernar al encender", prefs.hibernateOnBoot()
                 ? "Sí: 25 segundos después de prender la Flow Box" : "No", () -> {
             prefs.setHibernateOnBoot(!prefs.hibernateOnBoot());
